@@ -690,6 +690,9 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 }
 
 func julianDateTime(t_utc time.Time) float64 {
+	// The calendar fields below are in the location of the time: they must be read in UTC
+	t_utc = t_utc.UTC()
+
 	y := float64(t_utc.Year())
 	m := float64(t_utc.Month())
 	d := float64(t_utc.Day())
