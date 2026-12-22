@@ -73,7 +73,6 @@ func (eci *Eci) ToGeodetic() (lat, lon, alt float64) {
 }
 
 // FindPosition propagates the TLE to the given time offset (tsince) in minutes
-// FindPosition propagates the TLE to the given time offset (tsince) in minutes
 func (tle *TLE) FindPosition(tsince float64) (Eci, error) {
 	elems, err := tle.Initialize()
 	if err != nil {
@@ -380,6 +379,10 @@ func (tle *TLE) GeneratePassesMinElevation(obsLat, obsLng, obsAltMeters float64,
 }
 
 func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop time.Time, stepSeconds int, minElevation float64) ([]PassDetails, error) {
+	if err := tle.validate(); err != nil {
+		return nil, err
+	}
+
 	if start.After(stop) {
 		return nil, fmt.Errorf("start time must be before stop time")
 	}

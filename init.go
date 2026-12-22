@@ -8,21 +8,24 @@ import "math"
 // Initialize rather than propagated to a silently-wrong position.
 const deepSpacePeriodMin = 225.0
 
-// Initialize converts TLE data into orbital elements and SGP4 constants
-func (tle *TLE) Initialize() (*OrbitalElements, error) {
+// validate runs the necessary checks to ensure the TLE can be worked with:
+//   - reject degenerate elements
+//   - reject unsupported ephemeris types
+//   - reject deep-space orbits
+func (tle *TLE) validate() error {
 	// Reject degenerate elements before any math. A zero mean motion makes the
 	// semi-major axis infinite and a negative one makes it NaN; eccentricity
 	// outside [0,1) makes beta imaginary. ParseTLE cannot produce these, but a
 	// hand-built TLE or an OMM conversion can.
 	if math.IsNaN(tle.MeanMotion) || math.IsInf(tle.MeanMotion, 0) || tle.MeanMotion <= 0 {
-		return nil, &SGP4ModelLimitsError{
+		return &SGP4ModelLimitsError{
 			Reason:  ReasonInvalidMeanMotion,
 			Value:   tle.MeanMotion,
 			Message: "mean motion must be finite and greater than zero",
 		}
 	}
 	if math.IsNaN(tle.Eccentricity) || math.IsInf(tle.Eccentricity, 0) || tle.Eccentricity < 0 || tle.Eccentricity >= 1 {
-		return nil, &SGP4ModelLimitsError{
+		return &SGP4ModelLimitsError{
 			Reason:  ReasonInvalidEccentricity,
 			Value:   tle.Eccentricity,
 			Message: "eccentricity must be in [0, 1)",
@@ -36,18 +39,26 @@ func (tle *TLE) Initialize() (*OrbitalElements, error) {
 	switch tle.EphemerisType {
 	case 0, 2:
 	default:
-		return nil, &UnsupportedEphemerisTypeError{Type: tle.EphemerisType, Name: ephemerisTypeName(tle.EphemerisType)}
+		return &UnsupportedEphemerisTypeError{Type: tle.EphemerisType, Name: ephemerisTypeName(tle.EphemerisType)}
 	}
 
 	// Reject deep-space orbits up front. With no SDP4 branch, an orbit whose period
 	// is >= 225 min (MEO, GEO, HEO) would otherwise be propagated to a wrong position
 	// with no error. MeanMotion is in revolutions/day, so period(min) = 1440 / n.
 	if periodMin := minutesPerDay / tle.MeanMotion; periodMin >= deepSpacePeriodMin {
-		return nil, &SGP4ModelLimitsError{
+		return &SGP4ModelLimitsError{
 			Reason:  ReasonDeepSpaceUnsupported,
 			Value:   periodMin,
 			Message: "orbital period >= 225 min requires the SDP4 deep-space model",
 		}
+	}
+	return nil
+}
+
+// Initialize converts TLE data into orbital elements and SGP4 constants
+func (tle *TLE) Initialize() (*OrbitalElements, error) {
+	if err := tle.validate(); err != nil {
+		return nil, err
 	}
 
 	elem := &OrbitalElements{

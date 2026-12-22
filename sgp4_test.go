@@ -571,11 +571,17 @@ func TestInitializeRejectsDeepSpaceOrbit(t *testing.T) {
 		t.Errorf("Reason = %q; want %q", limitErr.Reason, ReasonDeepSpaceUnsupported)
 	}
 
-	// The rejection must also surface through FindPosition, which calls Initialize.
+	// The rejection must also surface through FindPosition, which calls Initialize, and GeneratePasses
 	if _, err := geo.FindPosition(0); err == nil {
 		t.Error("FindPosition accepted a deep-space orbit; want rejection")
 	} else if !errors.As(err, &limitErr) {
 		t.Errorf("FindPosition error is %T (%v); want a wrapped *SGP4ModelLimitsError", err, err)
+	}
+
+	if _, err := geo.GeneratePasses(0, 0, 0, time.Now(), time.Now().Add(1*time.Hour), 10); err == nil {
+		t.Error("GeneratePasses accepted a deep-space orbit; want rejection")
+	} else if !errors.As(err, &limitErr) {
+		t.Errorf("GeneratePasses error is %T (%v); want a wrapped *SGP4ModelLimitsError", err, err)
 	}
 
 	// Control: a near-Earth LEO (ISS, ~15.5 rev/day => period ~93 min) still initializes.
