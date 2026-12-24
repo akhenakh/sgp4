@@ -454,11 +454,7 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 			if time2.Sub(time1).Seconds() < 1.0 {
 				running = false
 				// Truncate to whole seconds
-				middleTime = time.Date(
-					middleTime.Year(), middleTime.Month(), middleTime.Day(),
-					middleTime.Hour(), middleTime.Minute(), middleTime.Second(),
-					0, middleTime.Location(),
-				)
+				middleTime = middleTime.Truncate(time.Second)
 				// Step back/forward 1 second into the pass
 				if findingAOS {
 					middleTime = middleTime.Add(time.Second)
@@ -494,64 +490,32 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 
 	// findMaxElevation finds the maximum elevation between aos and los times.
 	findMaxElevation := func(aos, los time.Time) (maxEl float64, maxElTime time.Time, err error) {
-		maxEl = -999999.9
 		maxElTime = aos
+		maxEl, err = getElevationAtTime(aos)
+		if err != nil {
+			return maxEl, maxElTime, err
+		}
 
-		timeStep := los.Sub(aos) / 9 // Initial coarse step
-		currentTime := aos
-
-		for {
-			running := true
-			newMaxEl := -999999.9
-			newMaxElTime := aos
-
-			// Scan with current step size
-			for running && currentTime.Before(los) {
-				elevation, err := getElevationAtTime(currentTime)
+		// Scan the window in 9 steps, then again between the neighbours of the highest sample.
+		from, to := aos, los
+		for step := to.Sub(from) / 9; step >= time.Millisecond; step = to.Sub(from) / 9 {
+			for t := from.Add(step); !t.After(to); t = t.Add(step) {
+				elevation, err := getElevationAtTime(t)
 				if err != nil {
 					return maxEl, maxElTime, err
 				}
-
-				if elevation > newMaxEl {
-					newMaxEl = elevation
-					newMaxElTime = currentTime
-					// Move to next step
-					nextTime := currentTime.Add(timeStep)
-					if nextTime.After(los) {
-						nextTime = los
-					}
-					currentTime = nextTime
-				} else {
-					// Elevation is decreasing, stop this scan
-					running = false
+				if elevation > maxEl {
+					maxEl = elevation
+					maxElTime = t
 				}
 			}
 
-			// If max elevation didn't improve, we're done
-			if newMaxEl <= maxEl {
-				break
+			from, to = maxElTime.Add(-step), maxElTime.Add(step)
+			if from.Before(aos) {
+				from = aos
 			}
-
-			// Update best guess
-			maxEl = newMaxEl
-			maxElTime = newMaxElTime
-
-			// Refine search window and step size
-			time1 := currentTime.Add(-2 * timeStep) // Start 2 steps back
-			if time1.Before(aos) {
-				time1 = aos
-			}
-			time2 := currentTime // End at current time
-			if time2.After(los) {
-				time2 = los
-			}
-
-			currentTime = time1
-			timeStep = time2.Sub(time1) / 9
-
-			// Stop if step is less than 1 second
-			if timeStep < time.Second {
-				break
+			if to.After(los) {
+				to = los
 			}
 		}
 
@@ -604,12 +568,17 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 		return nil
 	}
 
+	if start.Equal(stop) {
+		return nil, nil
+	}
+
 	// Main pass generation loop
 	currentTime := start
 	previousTime := start
 	foundAOS := false
 
-	for currentTime.Before(stop) {
+	// stop is the last sample.
+	for !currentTime.After(stop) {
 		endOfPass := false
 
 		// Get current elevation
@@ -618,7 +587,7 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 			// Skip this step on propagation error
 			previousTime = currentTime
 			currentTime = currentTime.Add(time.Duration(stepSeconds) * time.Second)
-			if currentTime.After(stop) {
+			if currentTime.After(stop) && previousTime.Before(stop) {
 				currentTime = stop
 			}
 			continue
@@ -654,6 +623,9 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 			if err != nil {
 				return nil, err
 			}
+			if los.After(stop) {
+				los = stop // findCrossingPoint rounds up to a whole second
+			}
 			currentPass.LOS = los
 
 			if err := finalizePass(currentPass); err != nil {
@@ -672,7 +644,7 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 			currentTime = currentTime.Add(time.Duration(stepSeconds) * time.Second)
 		}
 
-		if currentTime.After(stop) {
+		if currentTime.After(stop) && previousTime.Before(stop) {
 			currentTime = stop
 		}
 	}
