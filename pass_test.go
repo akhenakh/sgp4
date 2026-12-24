@@ -128,3 +128,43 @@ func TestGeneratePassPolarSVGStable(t *testing.T) {
 		t.Error("GeneratePassPolarSVG output changes between calls")
 	}
 }
+
+func passTestOMM(t *testing.T) *TLE {
+	t.Helper()
+	o := OMM{
+		EpochStr: "2026-10-24T01:30:00", NoradCatID: 25544, MeanMotion: 15.49315858,
+		Eccentricity: 0.00045965, Inclination: 51.6332, RAOfAscNode: 288.5889,
+		ArgOfPericenter: 205.0015, MeanAnomaly: 155.0751, BStar: 0.000156,
+	}
+	tle, err := o.ToTLE()
+	if err != nil {
+		t.Fatalf("ToTLE: %v", err)
+	}
+	return tle
+}
+
+// The clock in London goes back at 2026-10-25T01:00:00Z, so 01:00 to 02:00 local time happens twice.
+func TestGeneratePassesRepeatedLocalHour(t *testing.T) {
+	london, err := time.LoadLocation("Europe/London")
+	if err != nil {
+		t.Skipf("no time zone data: %v", err)
+	}
+	tle := passTestOMM(t)
+	start := time.Date(2026, 10, 24, 13, 30, 0, 0, time.UTC)
+	want, err := tle.GeneratePasses(25.033, -109, 0, start, start.Add(24*time.Hour), 60)
+	if err != nil {
+		t.Fatalf("GeneratePasses: %v", err)
+	}
+	got, err := tle.GeneratePasses(25.033, -109, 0, start.In(london), start.In(london).Add(24*time.Hour), 60)
+	if err != nil {
+		t.Fatalf("GeneratePasses: %v", err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d passes, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if !got[i].AOS.Equal(want[i].AOS) || !got[i].LOS.Equal(want[i].LOS) {
+			t.Errorf("pass %d: got %v to %v, want %v to %v", i, got[i].AOS.UTC(), got[i].LOS.UTC(), want[i].AOS, want[i].LOS)
+		}
+	}
+}

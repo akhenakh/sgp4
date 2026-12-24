@@ -454,11 +454,7 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 			if time2.Sub(time1).Seconds() < 1.0 {
 				running = false
 				// Truncate to whole seconds
-				middleTime = time.Date(
-					middleTime.Year(), middleTime.Month(), middleTime.Day(),
-					middleTime.Hour(), middleTime.Minute(), middleTime.Second(),
-					0, middleTime.Location(),
-				)
+				middleTime = middleTime.Truncate(time.Second)
 				// Step back/forward 1 second into the pass
 				if findingAOS {
 					middleTime = middleTime.Add(time.Second)
