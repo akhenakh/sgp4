@@ -168,3 +168,31 @@ func TestGeneratePassesRepeatedLocalHour(t *testing.T) {
 		}
 	}
 }
+
+func TestGeneratePassesMaxElevation(t *testing.T) {
+	tle := passTestOMM(t)
+	start := time.Date(2026, 10, 24, 13, 30, 0, 0, time.UTC)
+	for _, lng := range []float64{-109, 64.25} {
+		observer := &Location{Latitude: 25.033, Longitude: lng}
+		passes, err := tle.GeneratePasses(observer.Latitude, observer.Longitude, 0, start, start.Add(24*time.Hour), 60)
+		if err != nil {
+			t.Fatalf("GeneratePasses: %v", err)
+		}
+		if len(passes) == 0 {
+			t.Fatalf("no passes at longitude %v", lng)
+		}
+		for _, p := range passes {
+			sampled := math.Inf(-1)
+			for at := p.AOS; !at.After(p.LOS); at = at.Add(100 * time.Millisecond) {
+				obs, err := tle.lookAngleAt(observer, at)
+				if err != nil {
+					t.Fatalf("lookAngleAt: %v", err)
+				}
+				sampled = max(sampled, obs.LookAngles.Elevation)
+			}
+			if p.MaxElevation < sampled-0.01 {
+				t.Errorf("pass at %v: maximum elevation %.3f, a sample has %.3f", p.AOS, p.MaxElevation, sampled)
+			}
+		}
+	}
+}
