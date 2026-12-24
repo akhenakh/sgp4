@@ -36,6 +36,77 @@ type OMM struct {
 	MeanElementTheory string `json:"MEAN_ELEMENT_THEORY,omitempty"`
 }
 
+// UnmarshalJSON decodes an OMM whose numbers are plain (CelesTrak) or quoted (Space-Track).
+func (o *OMM) UnmarshalJSON(data []byte) error {
+	type plain OMM
+	// json.Number accepts both forms.
+	aux := struct {
+		*plain
+		MeanMotion      json.Number `json:"MEAN_MOTION"`
+		Eccentricity    json.Number `json:"ECCENTRICITY"`
+		Inclination     json.Number `json:"INCLINATION"`
+		RAOfAscNode     json.Number `json:"RA_OF_ASC_NODE"`
+		ArgOfPericenter json.Number `json:"ARG_OF_PERICENTER"`
+		MeanAnomaly     json.Number `json:"MEAN_ANOMALY"`
+		EphemerisType   json.Number `json:"EPHEMERIS_TYPE"`
+		NoradCatID      json.Number `json:"NORAD_CAT_ID"`
+		ElementSetNo    json.Number `json:"ELEMENT_SET_NO"`
+		RevAtEpoch      json.Number `json:"REV_AT_EPOCH"`
+		BStar           json.Number `json:"BSTAR"`
+		MeanMotionDot   json.Number `json:"MEAN_MOTION_DOT"`
+		MeanMotionDDot  json.Number `json:"MEAN_MOTION_DDOT"`
+	}{plain: (*plain)(o)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+
+	for _, f := range []struct {
+		name string
+		from json.Number
+		to   *float64
+	}{
+		{"MEAN_MOTION", aux.MeanMotion, &o.MeanMotion},
+		{"ECCENTRICITY", aux.Eccentricity, &o.Eccentricity},
+		{"INCLINATION", aux.Inclination, &o.Inclination},
+		{"RA_OF_ASC_NODE", aux.RAOfAscNode, &o.RAOfAscNode},
+		{"ARG_OF_PERICENTER", aux.ArgOfPericenter, &o.ArgOfPericenter},
+		{"MEAN_ANOMALY", aux.MeanAnomaly, &o.MeanAnomaly},
+		{"BSTAR", aux.BStar, &o.BStar},
+		{"MEAN_MOTION_DOT", aux.MeanMotionDot, &o.MeanMotionDot},
+		{"MEAN_MOTION_DDOT", aux.MeanMotionDDot, &o.MeanMotionDDot},
+	} {
+		if f.from == "" {
+			continue
+		}
+		v, err := f.from.Float64()
+		if err != nil {
+			return fmt.Errorf("%s: %w", f.name, err)
+		}
+		*f.to = v
+	}
+
+	for _, f := range []struct {
+		name string
+		from json.Number
+		to   *int
+	}{
+		{"EPHEMERIS_TYPE", aux.EphemerisType, &o.EphemerisType},
+		{"NORAD_CAT_ID", aux.NoradCatID, &o.NoradCatID},
+		{"ELEMENT_SET_NO", aux.ElementSetNo, &o.ElementSetNo},
+		{"REV_AT_EPOCH", aux.RevAtEpoch, &o.RevAtEpoch},
+	} {
+		if f.from == "" {
+			continue
+		}
+		v, err := strconv.Atoi(f.from.String())
+		if err != nil {
+			return fmt.Errorf("%s: %w", f.name, err)
+		}
+		*f.to = v
+	}
+	return nil
+}
+
 // ParseOMMs parses a JSON byte slice containing an array of OMM objects.
 func ParseOMMs(jsonData []byte) ([]OMM, error) {
 	var omms []OMM
