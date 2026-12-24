@@ -38,6 +38,43 @@ func TestParseOMMs(t *testing.T) {
 	}
 }
 
+// Space-Track quotes every value. Same record as in
+// https://celestrak.org/software/tutorials/sgp4.php, shortened to the fields of OMM.
+const ommSpaceTrackExample = `
+[{"OBJECT_NAME":"ISS (ZARYA)","OBJECT_ID":"1998-067A","CENTER_NAME":"EARTH","REF_FRAME":"TEME","TIME_SYSTEM":"UTC","MEAN_ELEMENT_THEORY":"SGP4","EPOCH":"2026-06-19T12:16:41.638656","MEAN_MOTION":"15.49315858","ECCENTRICITY":"0.00045965","INCLINATION":"51.6332","RA_OF_ASC_NODE":"288.5889","ARG_OF_PERICENTER":"205.0015","MEAN_ANOMALY":"155.0751","EPHEMERIS_TYPE":"0","CLASSIFICATION_TYPE":"U","NORAD_CAT_ID":"25544","ELEMENT_SET_NO":"999","REV_AT_EPOCH":"57211","BSTAR":"0.00015605280000","MEAN_MOTION_DOT":"0.00008252","MEAN_MOTION_DDOT":"0.0000000000000","DECAY_DATE":null}]
+`
+
+func TestParseOMMsQuotedNumbers(t *testing.T) {
+	omms, err := ParseOMMs([]byte(ommSpaceTrackExample))
+	if err != nil {
+		t.Fatalf("ParseOMMs failed: %v", err)
+	}
+	want := OMM{
+		ObjectName: "ISS (ZARYA)", ObjectID: "1998-067A", EpochStr: "2026-06-19T12:16:41.638656",
+		MeanMotion: 15.49315858, Eccentricity: 0.00045965, Inclination: 51.6332, RAOfAscNode: 288.5889,
+		ArgOfPericenter: 205.0015, MeanAnomaly: 155.0751, ClassificationType: "U", NoradCatID: 25544,
+		ElementSetNo: 999, RevAtEpoch: 57211, BStar: 0.0001560528, MeanMotionDot: 0.00008252,
+		CenterName: "EARTH", RefFrame: "TEME", TimeSystem: "UTC", MeanElementTheory: "SGP4",
+	}
+	if len(omms) != 1 || omms[0] != want {
+		t.Errorf("got %+v, want %+v", omms, want)
+	}
+}
+
+func TestParseOMMsInvalidNumbers(t *testing.T) {
+	for _, in := range []string{
+		`[{"MEAN_MOTION":"fast"}]`,
+		`[{"MEAN_MOTION":""}]`,
+		`[{"NORAD_CAT_ID":"25544.5"}]`,
+		`[{"NORAD_CAT_ID":25544.5}]`,
+		`[{"MEAN_MOTION":true}]`,
+	} {
+		if omms, err := ParseOMMs([]byte(in)); err == nil {
+			t.Errorf("ParseOMMs(%s) = %+v, want an error", in, omms)
+		}
+	}
+}
+
 func TestOMMToTLE(t *testing.T) {
 	omms, err := ParseOMMs([]byte(ommJsonExample))
 	if err != nil {
