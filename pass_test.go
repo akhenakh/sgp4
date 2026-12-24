@@ -196,3 +196,47 @@ func TestGeneratePassesMaxElevation(t *testing.T) {
 		}
 	}
 }
+
+func TestGeneratePassesWindowEnd(t *testing.T) {
+	tle := passTestOMM(t)
+	start := time.Date(2026, 10, 24, 13, 30, 0, 0, time.UTC)
+	passes, err := tle.GeneratePasses(25.033, -109, 0, start, start.Add(24*time.Hour), 60)
+	if err != nil {
+		t.Fatalf("GeneratePasses: %v", err)
+	}
+	want := passes[0]
+
+	// The satellite sets 20 s before the window ends, after the last full step.
+	stop := want.LOS.Add(20 * time.Second)
+	got, err := tle.GeneratePasses(25.033, -109, 0, stop.Add(-20*time.Minute-30*time.Second), stop, 60)
+	if err != nil {
+		t.Fatalf("GeneratePasses: %v", err)
+	}
+	if len(got) != 1 || !got[0].AOS.Equal(want.AOS) || !got[0].LOS.Equal(want.LOS) {
+		t.Errorf("got %d passes %v, want %v to %v", len(got), passTimes(got), want.AOS, want.LOS)
+	}
+
+	// The satellite rises 20 s before the window ends.
+	stop = want.AOS.Add(20 * time.Second)
+	got, err = tle.GeneratePasses(25.033, -109, 0, stop.Add(-10*time.Minute-30*time.Second), stop, 60)
+	if err != nil {
+		t.Fatalf("GeneratePasses: %v", err)
+	}
+	if len(got) != 1 || !got[0].AOS.Equal(want.AOS) || !got[0].LOS.Equal(stop) {
+		t.Errorf("got %d passes %v, want %v to %v", len(got), passTimes(got), want.AOS, stop)
+	}
+
+	// An empty window has no passes.
+	got, err = tle.GeneratePasses(25.033, -109, 0, stop, stop, 60)
+	if err != nil || len(got) != 0 {
+		t.Errorf("empty window: got %v, %v", passTimes(got), err)
+	}
+}
+
+func passTimes(passes []PassDetails) []string {
+	var out []string
+	for _, p := range passes {
+		out = append(out, p.AOS.Format(time.RFC3339)+" to "+p.LOS.Format(time.RFC3339))
+	}
+	return out
+}

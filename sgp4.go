@@ -568,12 +568,17 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 		return nil
 	}
 
+	if start.Equal(stop) {
+		return nil, nil
+	}
+
 	// Main pass generation loop
 	currentTime := start
 	previousTime := start
 	foundAOS := false
 
-	for currentTime.Before(stop) {
+	// stop is the last sample.
+	for !currentTime.After(stop) {
 		endOfPass := false
 
 		// Get current elevation
@@ -582,7 +587,7 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 			// Skip this step on propagation error
 			previousTime = currentTime
 			currentTime = currentTime.Add(time.Duration(stepSeconds) * time.Second)
-			if currentTime.After(stop) {
+			if currentTime.After(stop) && previousTime.Before(stop) {
 				currentTime = stop
 			}
 			continue
@@ -618,6 +623,9 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 			if err != nil {
 				return nil, err
 			}
+			if los.After(stop) {
+				los = stop // findCrossingPoint rounds up to a whole second
+			}
 			currentPass.LOS = los
 
 			if err := finalizePass(currentPass); err != nil {
@@ -636,7 +644,7 @@ func (tle *TLE) generatePasses(obsLat, obsLng, obsAltMeters float64, start, stop
 			currentTime = currentTime.Add(time.Duration(stepSeconds) * time.Second)
 		}
 
-		if currentTime.After(stop) {
+		if currentTime.After(stop) && previousTime.Before(stop) {
 			currentTime = stop
 		}
 	}
